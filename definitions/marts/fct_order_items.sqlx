@@ -1,0 +1,48 @@
+config {
+  type: "table",
+  schema: "fpa_marts",
+  description: "Order item fact with P&L amounts - validated revenue rule: cancelled excluded, returns deducted",
+  bigquery: {
+    partitionBy: "DATE_TRUNC(order_month, MONTH)",
+    clusterBy: ["category", "country"]
+  },
+  assertions: {
+    uniqueKey: ["order_item_id"],
+    nonNull: ["order_item_id", "order_month", "category", "country"],
+    rowConditions: [
+      "net_sales <= gross_sales",
+      "gross_sales = net_sales + returns",
+      "gross_margin = net_sales - cogs"
+    ]
+  }
+}
+
+SELECT
+  oi.order_item_id,
+  oi.order_id,
+  oi.order_date,
+  oi.order_month,
+  oi.status,
+  p.product_id,
+  p.category,
+  p.brand,
+  p.department,
+  u.user_id,
+  u.country,
+  u.traffic_source,
+
+  -- Revenue rule (validated): cancelled = no sale, returned = sale reversed
+  IF(oi.is_cancelled, 0, oi.sale_price)                         AS gross_sales,
+  IF(oi.is_returned, oi.sale_price, 0)                          AS returns,
+  IF(oi.is_cancelled OR oi.is_returned, 0, oi.sale_price)       AS net_sales,
+  IF(oi.is_cancelled OR oi.is_returned, 0, p.unit_cost)         AS cogs,
+  IF(oi.is_cancelled OR oi.is_returned, 0,
+     oi.sale_price - p.unit_cost)                               AS gross_margin,
+  IF(oi.is_cancelled OR oi.is_returned, 0, 1)                   AS net_units,
+
+  -- Tracked separately (KPI), never part of revenue
+  IF(oi.is_cancelled, oi.sale_price, 0)                         AS cancelled_sales
+
+FROM ${ref("stg_order_items")} AS oi
+JOIN ${ref("stg_products")}    AS p USING (product_id)
+JOIN ${ref("stg_users")}       AS u USING (user_id)
