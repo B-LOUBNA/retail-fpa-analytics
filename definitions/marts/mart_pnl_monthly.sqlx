@@ -1,0 +1,24 @@
+config {
+  type: "table",
+  schema: "fpa_marts",
+  description: "Monthly P&L by category, department and country - grain used for budget and variance analysis",
+  assertions: {
+    uniqueKey: ["order_month", "category", "department", "country"],
+    nonNull: ["order_month", "category", "department", "country"]
+  }
+}
+
+SELECT
+  order_month,
+  category,
+  department,
+  country,
+  SUM(gross_sales)      AS gross_sales,
+  SUM(returns)          AS returns,
+  SUM(net_sales)        AS net_sales,
+  SUM(cogs)             AS cogs,
+  SUM(gross_margin)     AS gross_margin,
+  SUM(net_units)        AS net_units,
+  SUM(cancelled_sales)  AS cancelled_sales
+FROM ${ref("fct_order_items")}
+GROUP BY order_month, category, department, country
