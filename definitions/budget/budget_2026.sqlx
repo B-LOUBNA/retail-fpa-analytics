@@ -1,0 +1,36 @@
+config {
+  type: "table",
+  schema: "fpa_budget",
+  description: "FY2026 budget by month, category and department = FY2025 actuals x management assumptions",
+  assertions: {
+    uniqueKey: ["budget_month", "category", "department"],
+    nonNull: ["budget_month", "category", "department", "budget_units", "budget_net_sales", "budget_cogs"],
+    rowConditions: ["budget_net_sales > 0", "budget_units > 0"]
+  }
+}
+
+WITH actual_2025 AS (
+  SELECT
+    DATE_ADD(order_month, INTERVAL 1 YEAR)  AS budget_month,
+    category,
+    department,
+    SUM(net_units)  AS units_ly,
+    SUM(net_sales)  AS net_sales_ly,
+    SUM(cogs)       AS cogs_ly
+  FROM ${ref("mart_pnl_monthly")}
+  WHERE order_month BETWEEN '2025-01-01' AND '2025-12-01'
+  GROUP BY budget_month, category, department
+)
+
+SELECT
+  b.budget_month,
+  b.category,
+  b.department,
+  b.units_ly * (1 + a.volume_growth)                                  AS budget_units,
+  b.net_sales_ly * (1 + a.volume_growth) * (1 + a.price_increase)     AS budget_net_sales,
+  b.cogs_ly * (1 + a.volume_growth) * (1 + a.cost_inflation)          AS budget_cogs,
+  b.net_sales_ly * (1 + a.volume_growth) * (1 + a.price_increase)
+    - b.cogs_ly * (1 + a.volume_growth) * (1 + a.cost_inflation)      AS budget_gross_margin
+FROM actual_2025 AS b
+JOIN ${ref("budget_assumptions")} AS a USING (department)
+WHERE b.units_ly > 0
