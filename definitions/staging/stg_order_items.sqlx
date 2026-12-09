@@ -1,0 +1,26 @@
+config {
+  type: "view",
+  description: "Order items cleaned and renamed - one row per item sold",
+  assertions: {
+    uniqueKey: ["order_item_id"],
+    nonNull: ["order_item_id", "order_id", "user_id", "product_id", "status", "order_date", "sale_price"],
+    rowConditions: [
+      "status IN ('Shipped', 'Complete', 'Processing', 'Cancelled', 'Returned')",
+      "sale_price > 0"
+    ]
+  }
+}
+
+SELECT
+  id                                   AS order_item_id,
+  order_id,
+  user_id,
+  product_id,
+  status,
+  created_at                           AS ordered_at,
+  DATE(created_at)                     AS order_date,
+  DATE_TRUNC(DATE(created_at), MONTH)  AS order_month,
+  sale_price,
+  status = 'Cancelled'                 AS is_cancelled,
+  status = 'Returned'                  AS is_returned
+FROM ${ref("order_items")}

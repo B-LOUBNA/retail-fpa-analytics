@@ -1,0 +1,20 @@
+config {
+  type: "view",
+  description: "Product dimension - missing brands replaced by 'Unknown' (24 products, ~0.05% of sales)",
+  assertions: {
+    uniqueKey: ["product_id"],
+    nonNull: ["product_id", "category", "brand", "department", "unit_cost", "list_price"],
+    rowConditions: ["unit_cost < list_price"]
+  }
+}
+
+SELECT
+  id                          AS product_id,
+  name                        AS product_name,
+  category,
+  COALESCE(brand, 'Unknown')  AS brand,
+  department,
+  cost                        AS unit_cost,
+  retail_price                AS list_price,
+  distribution_center_id
+FROM ${ref("products")}

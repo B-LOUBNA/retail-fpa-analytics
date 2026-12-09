@@ -1,0 +1,18 @@
+config {
+  type: "view",
+  description: "Customer dimension - no personal data (PII excluded at raw layer)",
+  assertions: {
+    uniqueKey: ["user_id"],
+    nonNull: ["user_id", "country", "traffic_source"]
+  }
+}
+
+SELECT
+  id              AS user_id,
+  age,
+  gender,
+  country,
+  state,
+  traffic_source,
+  created_at      AS signed_up_at
+FROM ${ref("users")}
