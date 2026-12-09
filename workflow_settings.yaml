@@ -1,0 +1,5 @@
+defaultProject: retail-fpa-analytics
+defaultLocation: US
+defaultDataset: fpa_staging
+defaultAssertionDataset: fpa_assertions
+dataformCoreVersion: 3.0.52
