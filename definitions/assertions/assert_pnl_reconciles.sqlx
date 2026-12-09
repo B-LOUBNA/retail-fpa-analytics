@@ -1,0 +1,21 @@
+config {
+  type: "assertion",
+  description: "Monthly P&L must reconcile with the item-level fact table (net sales and margin)"
+}
+
+-- Returns rows only if totals differ: any row = test failure
+SELECT
+  f.net_sales     AS fact_net_sales,
+  m.net_sales     AS mart_net_sales,
+  f.gross_margin  AS fact_gross_margin,
+  m.gross_margin  AS mart_gross_margin
+FROM (
+  SELECT SUM(net_sales) AS net_sales, SUM(gross_margin) AS gross_margin
+  FROM ${ref("fct_order_items")}
+) f
+CROSS JOIN (
+  SELECT SUM(net_sales) AS net_sales, SUM(gross_margin) AS gross_margin
+  FROM ${ref("mart_pnl_monthly")}
+) m
+WHERE ABS(f.net_sales - m.net_sales) > 0.01
+   OR ABS(f.gross_margin - m.gross_margin) > 0.01
