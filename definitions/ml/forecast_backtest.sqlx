@@ -1,0 +1,49 @@
+config {
+  type: "table",
+  schema: "fpa_ml",
+  dependencies: ["arima_backtest_model", "arima_backtest_log_model"],
+  description: "Backtest: Jan-Nov 2026 forecasts from two models (linear vs log scale) vs actual net sales",
+  assertions: { uniqueKey: ["model", "month"] }
+}
+
+WITH forecast AS (
+  SELECT
+    'arima_linear'                    AS model,
+    DATE(forecast_timestamp)          AS month,
+    forecast_value,
+    prediction_interval_lower_bound   AS lower_bound,
+    prediction_interval_upper_bound   AS upper_bound
+  FROM ML.FORECAST(MODEL `retail-fpa-analytics.fpa_ml.arima_backtest`,
+                   STRUCT(11 AS horizon, 0.9 AS confidence_level))
+
+  UNION ALL
+
+  -- Back-transform from log scale with EXP()
+  SELECT
+    'arima_log',
+    DATE(forecast_timestamp),
+    EXP(forecast_value),
+    EXP(prediction_interval_lower_bound),
+    EXP(prediction_interval_upper_bound)
+  FROM ML.FORECAST(MODEL `retail-fpa-analytics.fpa_ml.arima_backtest_log`,
+                   STRUCT(11 AS horizon, 0.9 AS confidence_level))
+),
+
+actual AS (
+  SELECT order_month AS month, SUM(net_sales) AS actual_net_sales
+  FROM ${ref("mart_pnl_monthly")}
+  WHERE order_month BETWEEN '2026-01-01' AND '2026-11-01'
+  GROUP BY month
+)
+
+SELECT
+  model,
+  month,
+  actual_net_sales,
+  forecast_value,
+  lower_bound,
+  upper_bound,
+  SAFE_DIVIDE(ABS(actual_net_sales - forecast_value), actual_net_sales) AS abs_pct_error,
+  actual_net_sales BETWEEN lower_bound AND upper_bound                   AS within_interval
+FROM forecast
+JOIN actual USING (month)
