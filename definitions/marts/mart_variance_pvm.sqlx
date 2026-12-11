@@ -1,0 +1,79 @@
+config {
+  type: "table",
+  schema: "fpa_marts",
+  description: "FY2026 actual vs budget by month, category and department - net sales variance split into volume, mix and price effects",
+  assertions: {
+    uniqueKey: ["month", "category", "department"],
+    rowConditions: [
+      "ABS(net_sales_variance - (volume_effect + mix_effect + price_effect)) < 0.01"
+    ]
+  }
+}
+
+WITH actual AS (
+  SELECT
+    order_month     AS month,
+    category,
+    department,
+    SUM(net_units)    AS units,
+    SUM(net_sales)    AS net_sales,
+    SUM(gross_margin) AS gross_margin
+  FROM ${ref("mart_pnl_monthly")}
+  WHERE order_month >= '2026-01-01'
+  GROUP BY month, category, department
+),
+
+budget AS (
+  -- Compare only closed months (no December actuals yet)
+  SELECT
+    budget_month         AS month,
+    category,
+    department,
+    budget_units         AS units,
+    budget_net_sales     AS net_sales,
+    budget_gross_margin  AS gross_margin
+  FROM ${ref("budget_2026")}
+  WHERE budget_month <= (SELECT MAX(order_month) FROM ${ref("mart_pnl_monthly")})
+),
+
+lines AS (
+  -- Full outer join: keep lines sold without budget, and budgeted lines not sold
+  SELECT
+    month, category, department,
+    COALESCE(a.units, 0)        AS a_units,
+    COALESCE(a.net_sales, 0)    AS a_sales,
+    COALESCE(a.gross_margin, 0) AS a_margin,
+    COALESCE(b.units, 0)        AS b_units,
+    COALESCE(b.net_sales, 0)    AS b_sales,
+    COALESCE(b.gross_margin, 0) AS b_margin
+  FROM actual a
+  FULL OUTER JOIN budget b USING (month, category, department)
+),
+
+prepared AS (
+  SELECT
+    *,
+    SUM(a_units) OVER (PARTITION BY month)                            AS a_units_total,
+    SUM(b_units) OVER (PARTITION BY month)                            AS b_units_total,
+    SAFE_DIVIDE(b_units, SUM(b_units) OVER (PARTITION BY month))      AS b_share,
+    -- Budget unit price; for unbudgeted lines, fall back on actual price
+    COALESCE(SAFE_DIVIDE(b_sales, b_units), SAFE_DIVIDE(a_sales, a_units), 0) AS b_price
+  FROM lines
+)
+
+SELECT
+  month,
+  category,
+  department,
+  a_units                                                  AS actual_units,
+  b_units                                                  AS budget_units,
+  a_sales                                                  AS actual_net_sales,
+  b_sales                                                  AS budget_net_sales,
+  a_sales - b_sales                                        AS net_sales_variance,
+  (a_units_total - b_units_total) * COALESCE(b_share, 0) * b_price  AS volume_effect,
+  (a_units - a_units_total * COALESCE(b_share, 0)) * b_price        AS mix_effect,
+  a_sales - a_units * b_price                              AS price_effect,
+  a_margin                                                 AS actual_gross_margin,
+  b_margin                                                 AS budget_gross_margin,
+  a_margin - b_margin                                      AS gross_margin_variance
+FROM prepared
