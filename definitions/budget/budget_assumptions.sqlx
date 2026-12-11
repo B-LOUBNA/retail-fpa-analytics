@@ -1,0 +1,11 @@
+config {
+  type: "table",
+  schema: "fpa_budget",
+  description: "FY2026 budget assumptions voted by management - edit here to simulate another scenario",
+  assertions: { uniqueKey: ["department"] }
+}
+
+SELECT * FROM UNNEST([
+  STRUCT('Women' AS department, 0.45 AS volume_growth, 0.03 AS price_increase, 0.02 AS cost_inflation),
+  STRUCT('Men'   AS department, 0.35 AS volume_growth, 0.03 AS price_increase, 0.02 AS cost_inflation)
+])
