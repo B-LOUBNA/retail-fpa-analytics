@@ -1,0 +1,21 @@
+config {
+  type: "operations",
+  description: "Production model: ARIMA_PLUS on log net sales, trained on all closed months (chosen after backtest: best 1-3 month MAPE, honest intervals)"
+}
+
+CREATE SCHEMA IF NOT EXISTS `retail-fpa-analytics.fpa_ml` OPTIONS (location = 'US');
+
+CREATE OR REPLACE MODEL `retail-fpa-analytics.fpa_ml.arima_final`
+OPTIONS (
+  model_type                = 'ARIMA_PLUS',
+  time_series_timestamp_col = 'month',
+  time_series_data_col      = 'log_net_sales',
+  data_frequency            = 'MONTHLY',
+  auto_arima                = TRUE,
+  decompose_time_series     = TRUE
+) AS
+SELECT
+  order_month         AS month,
+  LN(SUM(net_sales))  AS log_net_sales
+FROM ${ref("mart_pnl_monthly")}
+GROUP BY month;

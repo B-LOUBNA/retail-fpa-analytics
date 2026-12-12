@@ -1,0 +1,36 @@
+config {
+  type: "table",
+  schema: "fpa_marts",
+  description: "Monthly outlook 2025-2027: actual, budget, forecast and 90% range; outlook = actual when closed, else forecast",
+  assertions: { uniqueKey: ["month"] }
+}
+
+WITH months AS (
+  SELECT month
+  FROM UNNEST(GENERATE_DATE_ARRAY('2025-01-01', '2027-12-01', INTERVAL 1 MONTH)) AS month
+),
+actual AS (
+  SELECT order_month AS month, SUM(net_sales) AS actual_net_sales
+  FROM ${ref("mart_pnl_monthly")}
+  WHERE order_month >= '2025-01-01'
+  GROUP BY month
+),
+budget AS (
+  SELECT budget_month AS month, SUM(budget_net_sales) AS budget_net_sales
+  FROM ${ref("budget_2026")}
+  GROUP BY month
+)
+
+SELECT
+  m.month,
+  a.actual_net_sales,
+  b.budget_net_sales,
+  f.forecast_net_sales,
+  f.lower_bound,
+  f.upper_bound,
+  COALESCE(a.actual_net_sales, f.forecast_net_sales)  AS outlook_net_sales,
+  IF(a.actual_net_sales IS NOT NULL, 'Actual', 'Forecast') AS data_type
+FROM months m
+LEFT JOIN actual a                      USING (month)
+LEFT JOIN budget b                      USING (month)
+LEFT JOIN ${ref("forecast_final")} f    USING (month)
