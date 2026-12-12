@@ -1,0 +1,14 @@
+config {
+  type: "table",
+  schema: "fpa_marts",
+  description: "YTD budget-to-actual bridge for the waterfall chart (actual = total bar computed by the chart)",
+  assertions: { uniqueKey: ["step_order"] }
+}
+
+SELECT 1 AS step_order, 'Budget YTD' AS step, SUM(budget_net_sales) AS amount FROM ${ref("mart_variance_pvm")}
+UNION ALL
+SELECT 2, 'Volume effect', SUM(volume_effect) FROM ${ref("mart_variance_pvm")}
+UNION ALL
+SELECT 3, 'Mix effect',    SUM(mix_effect)    FROM ${ref("mart_variance_pvm")}
+UNION ALL
+SELECT 4, 'Price effect',  SUM(price_effect)  FROM ${ref("mart_variance_pvm")}
