@@ -1,0 +1,20 @@
+config {
+  type: "table",
+  schema: "fpa_ml",
+  dependencies: ["arima_final_model"],
+  description: "Net sales forecast Dec 2026 - Dec 2027 with 90% interval (log model, back-transformed)",
+  assertions: {
+    uniqueKey: ["month"],
+    rowConditions: ["lower_bound <= forecast_net_sales", "forecast_net_sales <= upper_bound"]
+  }
+}
+
+SELECT
+  DATE(forecast_timestamp)               AS month,
+  EXP(forecast_value)                    AS forecast_net_sales,
+  EXP(prediction_interval_lower_bound)   AS lower_bound,
+  EXP(prediction_interval_upper_bound)   AS upper_bound
+FROM ML.FORECAST(
+  MODEL `retail-fpa-analytics.fpa_ml.arima_final`,
+  STRUCT(13 AS horizon, 0.9 AS confidence_level)
+)
